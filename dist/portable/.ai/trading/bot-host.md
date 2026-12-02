@@ -81,7 +81,7 @@
 
 ---
 
-## 7 ขั้น
+## 8 ขั้น
 
 ทำทีละขั้น ขั้นไหนไม่ผ่านให้หยุดแล้วแก้ก่อน ห้ามไปขั้นต่อไปแล้วหวังว่าจะหายเอง
 ทุกคำสั่งรันในโฟลเดอร์โปรเจคบอท (โฟลเดอร์ที่มี `Dockerfile` กับ `railway.toml`)
@@ -229,7 +229,47 @@ the config refers to ${GRVT_SUB_ACCOUNT_ID} but that environment variable is not
 ที่โผล่มาเองนั้นระบบใส่ให้ ไม่ต้องตั้งและไม่ต้องสนใจ — แต่ `RAILWAY_VOLUME_MOUNT_PATH`
 มีประโยชน์หนึ่งอย่าง: ถ้ามันเป็น `/data` นั่นเป็นหลักฐานอีกชิ้นว่าดิสก์ผูกแล้ว
 
-### 5. deploy
+### 5. บอก Railway ว่าจะรันคำสั่งอะไร — ขั้นที่ `railway.toml` หลอกให้คิดว่าไม่ต้องทำ
+
+**`railway.toml` ในโปรเจคมี `startCommand` กับ `restartPolicyType = "NEVER"` เขียนไว้ครบ
+และ Railway ไม่ใช้มันทั้งสองอัน** ทดสอบจริงเมื่อ 2 ธ.ค. 2026 ทั้ง CLI 5.30.4 และ 5.77.1:
+`railway up` บิลด์ Dockerfile ให้ถูก แล้ว**รัน `CMD` ของอิมเมจ** ซึ่งคือ config demo
+แบบ paper ไม่ใช่ `startCommand` ในไฟล์ · และนโยบายรีสตาร์ทยังเป็นค่าตั้งต้นของ Railway
+คือ **ปลุกใหม่ได้ถึง 10 ครั้ง** ไม่ใช่ `NEVER`
+
+> **ครึ่งหลังคือเรื่องความปลอดภัย ไม่ใช่เรื่องความเรียบร้อย** ปล่อยไว้ตามค่าตั้งต้น
+> บอทที่สั่งหยุดตัวเองจะถูกโฮสต์ปลุกขึ้นมาใหม่สิบครั้ง นั่นไม่ใช่การหยุดที่ช้าลง
+> มันคือสวิตช์หยุดถูกลบล้างด้วยเครื่องที่มันถูกสร้างมาเพื่อป้องกัน
+
+ให้ผู้ใช้เปิด `railway open` → บริการ `bot` → **Settings** แล้วตั้งสองช่อง
+
+| ช่อง | ค่า |
+|---|---|
+| Custom Start Command | ลอก `startCommand` จาก `railway.toml` มาทั้งบรรทัด |
+| Restart Policy | **Never** |
+
+ลอกทั้งบรรทัดจริง ๆ ห้ามพิมพ์ใหม่ เพราะในนั้นมี `--log-file /app/proof/...` ซึ่งเป็นที่
+ที่รอบ live อ่านใบผ่านด่านของมัน และ `--state-file /data/...` ที่ทำให้ halt อยู่รอดข้าม
+การ deploy พิมพ์ผิดตัวเดียวความหมายเปลี่ยน
+
+ตรวจว่าค่าติดจริงก่อนไปต่อ
+
+```
+railway api 'query($svc: String!, $env: String!) { serviceInstance(serviceId: $svc, environmentId: $env) { startCommand restartPolicyType sleepApplication } }' --var svc=<serviceId> --var env=<environmentId>
+```
+
+(`serviceId` กับ `environmentId` อ่านจาก `railway status --json`) ต้องได้ `restartPolicyType`
+เป็น `NEVER` และ `sleepApplication` เป็น `false` · `sleepApplication: true` หมายถึง
+บริการถูกตั้งให้หลับ ซึ่งเป็นกับดักของแผน Free ที่หัวข้อเรื่องเงินเตือนไว้
+
+> **ทางเลือกที่ไม่เหมาะกับคลาสนี้:** Railway มี Infrastructure as Code ที่
+> `.railway/railway.ts` และ `railway config migrate --variables=unmanaged` แปลง
+> `railway.toml` ให้ได้ (ต้องเป็น `unmanaged` ไม่งั้นไฟล์จะคุมตัวแปรเอง = กุญแจ API
+> ไปอยู่ในรีโป) **แต่ `railway config plan` กับ `apply` ต้องลง Railway TypeScript SDK ก่อน**
+> ซึ่งคือ dependency ของ Node ในโปรเจค Python · CLI 5.77.1 บอกว่ารูปแบบ
+> `railway.toml` ใช้ได้ถึง **2027-01-01** หลังจากนั้นต้องย้าย
+
+### 6. deploy
 
 ```
 railway up -c
@@ -237,36 +277,97 @@ railway up -c
 
 `-c` คือสตรีม log ของการ build แล้วจบ เหมาะกับการดูว่า build ผ่านไหม
 
+> **ใช้ `railway up` เสมอ ห้ามใช้ `railway redeploy`** ทดสอบแล้ว: `redeploy` บิลด์ใหม่
+> ด้วย **Railpack ซึ่งเป็นตัวเดาของ Railway ไม่ใช่ Dockerfile ของโปรเจค** แล้วล้มด้วย
+> `No start command detected` พร้อมเสนอให้ไปใช้ uvicorn/gunicorn · `up` อัปโหลด
+> โฟลเดอร์แล้วใช้ Dockerfile จริง (เคารพ `.gitignore` ด้วย ฉะนั้น `config/.env`
+> ไม่ขึ้นไป — ตรวจด้วย `git check-ignore -v config/.env` ก่อนถ้าไม่มั่นใจ)
+
+> **บรรทัดนี้ใน log ของการ build เป็นเรื่องปกติ ไม่ใช่ความผิดพลาด**
+>
+> ```
+> WARNING | the config refers to ${GRVT_API_KEY} but that environment variable
+>         | is not set - fine without --live, which is the only thing that needs it
+> ```
+>
+> ด่าน `--check` ตอน build ไม่ต้องใช้กุญแจ (CI ก็บิลด์อิมเมจนี้ได้โดยไม่มี secret เลย)
+> ตัวที่ขาดกุญแจแล้วตายคือรอบ `--live` ตอนรัน ไม่ใช่ตอน build **ห้ามไปแก้อะไร
+> เพราะเห็นบรรทัดนี้**
+
 **การ build จะรันด่าน `--check` ของกลยุทธ์ด้วย** ถ้ากลยุทธ์ไม่ผ่าน อิมเมจเกิดไม่ได้และ deploy ล้ม
 นี่เป็นเรื่องดี ไม่ใช่ปัญหา — มันคือด่านเดียวกับ `/bot:check` ที่มาดักอีกชั้นตอนขึ้นเครื่องจริง
 ถ้าล้มที่ขั้นนี้ ให้อ่านว่าชั้นไหนตก แล้วกลับไปแก้กลยุทธ์ ไม่ใช่หาทางปิดด่าน
 
-### 6. ตรวจ 6 ข้อว่ามันรันจริง
+### 7. ตรวจ 7 ข้อว่ามันรันจริง
 
-อ่าน log ด้วย `railway logs` แล้วไล่ตารางนี้ ห้ามเขียน ✅ โดยไม่ได้เห็นหลักฐาน
+> **อ่าน log ให้ถูก deployment ก่อนอย่างอื่น** `railway logs` เปล่า ๆ แสดง
+> **deployment ที่สำเร็จล่าสุด** ไม่ใช่ล่าสุด ฉะนั้นถ้า deploy รอบใหม่ล้ม คำสั่งนี้จะ
+> เอา log ที่ดูดีของรอบเก่ามาให้ แล้วคุณจะตรวจผ่านทั้งตารางโดยที่ของใหม่พังอยู่
+> ให้ `railway deployment list` ก่อนเพื่อดู id กับสถานะ แล้วส่ง id เข้าไป
+>
+> ```
+> railway deployment list
+> railway logs <deployment id> --lines 100
+> ```
+>
+> `-b` คือ log ของการ build · สถานะที่ต้องรู้จัก: `SUCCESS` กำลังรัน · `FAILED` ล้ม ·
+> `CRASHED` จบด้วยรหัสไม่ใช่ศูนย์ (อ่านหัวข้อ "สีแดงที่ไม่ใช่ความผิดพลาด") ·
+> `REMOVED` ถูกแทนที่หรือถูก `railway down` ไปแล้ว
+
+ไล่ตารางนี้ ห้ามเขียน ✅ โดยไม่ได้เห็นหลักฐาน
 
 | # | ตรวจ | หลักฐานที่ต้องเห็น |
 |---|---|---|
 | 1 | ดิสก์ถาวรผูกจริง | `railway volume list` (ไม่ใส่ `--json`) แสดง `Attached to:` เป็นบริการนี้ และ `Mount path: /data` |
 | 2 | บอทเขียน `state.json` ได้ | log **ไม่มี** บรรทัด `not trading: the state file could not be written` — บอทพิสูจน์ไฟล์นี้ก่อนส่งออเดอร์แรกเสมอ ถ้าเห็นบรรทัดนี้คือดิสก์ไม่ได้ผูก กลับไปขั้น 3 |
 | 3 | ใบผ่านด่านติดมากับอิมเมจ | log ตอน build แสดง `VERDICT  PASS` |
-| 4 | บอทต่อ testnet ได้ | log แสดงราคาและ equity ของบัญชี ไม่ใช่ 401 หรือ timeout |
-| 5 | นโยบายรีสตาร์ทยังเป็น `NEVER` | `railway.toml` ในโปรเจคยังมี `restartPolicyType = "NEVER"` |
-| 6 | ดิสก์พอ | เพดานที่บอทเขียนลง `/data` คือ ~192 MB (trace 64 MB × 2 + audit 32 MB × 2) เทียบกับ volume 500 MB บน Free Trial |
+| 4 | **รันคำสั่งที่เราสั่ง ไม่ใช่ `CMD` ของอิมเมจ** | log แสดง `source            config/testnet.yaml` และ `broker: grvt testnet` · ถ้าเห็น `source config/demo.yaml` หรือ `broker: paper (offline)` คือ Railway รัน `CMD` ของอิมเมจ กลับไปขั้น 5 **ข้อนี้สำคัญเพราะรอบที่ผิดตัวก็มีราคาและ equity ครบ** จึงผ่านข้อ 5 ข้างล่างได้ทั้งที่ไม่ได้เทรด testnet |
+| 5 | บอทต่อ testnet ได้ | log แสดงราคาและ equity ของบัญชี ไม่ใช่ 401 หรือ timeout · **403 ที่ `/auth/api_key/login` แปลว่ากุญแจถูกปฏิเสธจาก IP ของ Railway** อ่านหัวข้อ "กุญแจที่ใช้ได้ในเครื่องแต่ใช้ไม่ได้บนคลาวด์" |
+| 6 | นโยบายรีสตาร์ทเป็น `NEVER` **บนบริการ** | ถาม API ตามขั้นที่ 5 แล้วได้ `"restartPolicyType": "NEVER"` · **การเห็นคำนี้ใน `railway.toml` ไม่ใช่หลักฐาน** ไฟล์นั้นไม่มีผล |
+| 7 | ดิสก์พอ | เพดานที่บอทเขียนลง `/data` คือ ~192 MB (trace 64 MB × 2 + audit 32 MB × 2) เทียบกับ volume 500 MB บน Free Trial |
 
-ข้อ 6 ไม่ต้องคำนวณเอง ตัวเลขนี้คงที่ เพราะบอทหมุนไฟล์ทั้งสองเมื่อถึงเพดานของมัน
+ข้อ 7 ไม่ต้องคำนวณเอง ตัวเลขนี้คงที่ เพราะบอทหมุนไฟล์ทั้งสองเมื่อถึงเพดานของมัน
 
-### 7. บันทึก
+### 8. บันทึก
 
 เขียน `bot/journal/YYYY-MM-DD-host.md`: ชื่อโปรเจค Railway, แผนที่ใช้, ชื่อกลยุทธ์พร้อม
 `fingerprint` กับ `market` ที่ลอกมาจาก `logs/check-<ชื่อ>.json`, เวลาที่เริ่ม,
-และ 6 ข้อข้างบนว่าผ่านอะไรไปแล้ว
+และ 7 ข้อข้างบนว่าผ่านอะไรไปแล้ว
 
 จด `fingerprint` ไว้เพราะมันเป็นคำตอบเดียวของคำถาม "ของที่รันอยู่บนคลาวด์ตอนนี้
 คือโค้ดรุ่นไหน" อีกสองสัปดาห์ไฟล์ในเครื่องจะไม่เหมือนเดิมแล้ว
 แล้วอัปเดต `bot/STATUS.md` ว่ากลยุทธ์ตัวนี้กำลังรันอยู่บนคลาวด์ตั้งแต่เมื่อไหร่
 
 ---
+
+## กุญแจที่ใช้ได้ในเครื่องแต่ใช้ไม่ได้บนคลาวด์
+
+ถ้า log แสดงอย่างนี้ กุญแจถูกปฏิเสธ ไม่ใช่ตั้งค่าไม่ครบ
+
+```
+get_cookie_with_expiration path='https://edge.testnet.grvt.io/auth/api_key/login'
+  Invalid return_value ... return_value=<Response [403]>
+_auth_and_post path='.../account_summary' ERROR ... return_value=<Response [401]>
+  response={'code': 1000, 'message': 'You need to authenticate prior to using this functionality'}
+```
+
+**การ host ย้ายบอทไปอยู่ IP ของผู้ให้บริการ** กุญแจที่ล็อก IP ไว้กับบ้านเขาจึงใช้ไม่ได้
+และ `/bot:connect` เป็นคนแนะนำให้ล็อกไว้แบบนั้นเองตอนสร้างกุญแจ ซึ่งเป็นคำแนะนำที่ถูก
+สำหรับบอทที่รันในเครื่อง **ลำดับการวินิจฉัยที่ถูก ห้ามสลับ**
+
+1. ให้เขารันคำสั่งตรวจกุญแจ**จากเครื่องตัวเอง** (อยู่ใน `/bot:connect` → `refs/grvt.md`
+   หัวข้อ "ตรวจว่ากุญแจใช้ได้จริง") — คำสั่งนี้เขารันเอง ผู้ช่วย AI ไม่รันแทนและไม่ขอดูค่า
+2. **ผ่านในเครื่องแต่ 403 บนคลาวด์ → เป็นเรื่อง IP** ให้เขาไปที่หน้า API ของ GRVT แล้ว
+   เอา IP ออกจาก allowlist หรือเพิ่ม IP ขาออกของ Railway เข้าไป
+3. **ล้มในเครื่องด้วย → เป็นเรื่องกุญแจ** (ถูกเพิกถอน หมดอายุ หรือเป็นกุญแจ prod
+   ไปใช้กับ testnet) ให้ไป `/bot:connect` ก่อน แล้วค่อยกลับมา
+4. ถ้าเคยตั้งตัวแปรด้วยท่อของ PowerShell ให้ตัดเรื่อง BOM ออกก่อนทั้งหมด (ขั้นที่ 4)
+
+**ห้ามเดาข้ามไปสร้างกุญแจใหม่** กุญแจใหม่ที่ล็อก IP เหมือนเดิมจะได้ 403 เหมือนเดิม
+และเขาเสียเวลาตั้งค่าซ้ำฟรี ๆ
+
+> บอทจะหยุดตัวเองหลังอ่านโบรกไม่สำเร็จ 5 ครั้งติด (`HALTING: 5 consecutive failures`)
+> แล้ว Railway จะแสดง `CRASHED` **นี่คือสวิตช์หยุดทำงานถูกต้อง ไม่ใช่บอทพัง**
 
 ## สีแดงที่ไม่ใช่ความผิดพลาด — ข้อที่สำคัญที่สุดในสกิลนี้
 
@@ -299,10 +400,37 @@ Railway จะแสดงบริการเป็น **Crashed** สีแ�
 **ลงโฟลเดอร์แยกเสมอ ห้ามลงทับ `logs/`**
 
 ```
-railway volume files download /data/runs.jsonl  ./logs/railway/
-railway volume files download /data/audit.jsonl ./logs/railway/
-railway volume files download /data/state.json  ./logs/railway/
+railway volume files -v <ชื่อ volume> download /runs.jsonl  ./logs/railway/
+railway volume files -v <ชื่อ volume> download /audit.jsonl ./logs/railway/
+railway volume files -v <ชื่อ volume> download /state.json  ./logs/railway/
 ```
+
+**สามอย่างที่ต้องมีก่อน ไม่งั้นคำสั่งนี้ตอบ `Failed to initialize SFTP session · Timeout`
+ซึ่งไม่ได้บอกเลยว่าขาดอะไร**
+
+1. **`-v` ต้องอยู่หน้า subcommand** (`volume files -v ชื่อ download ...`) ไม่ใช่ท้ายคำสั่ง
+   และในโหมดไม่ถามต้องระบุ ไม่งั้นได้ `Volume must be specified via --volume`
+2. **ลงทะเบียนกุญแจ SSH ก่อน** `railway ssh keys add` — `volume files` วิ่งบน SFTP
+   ของช่องทาง SSH **ผู้ใช้ทำเอง** นี่คือการสร้างกุญแจเข้าถึงบนบัญชีเขา ผู้ช่วย AI ไม่ทำแทน
+   (`railway ssh "ls /data"` เป็นวิธีเช็กเร็ว ๆ ว่าลงทะเบียนแล้วหรือยัง เพราะมันฟ้องตรง ๆ
+   ว่า `No registered SSH keys found` ขณะที่ `volume files` เงียบแล้ว timeout)
+3. **ต้องมีคอนเทนเนอร์กำลังรัน** พาธที่ใช้คือพาธภายใน volume ซึ่ง root คือ `/`
+   ไม่ใช่ `/data` (`/data` เป็นที่ที่มันถูก mount ในคอนเทนเนอร์)
+
+> **กับดักที่โหดที่สุดของข้อ 3: ตอนที่คุณอยากอ่านไฟล์มากที่สุดคือตอนที่อ่านไม่ได้**
+> บอทหยุดตัวเอง → จบด้วยรหัส 1 → `restartPolicyType = NEVER` ทำให้ไม่มีคอนเทนเนอร์
+> เหลืออยู่ → `state.json` ที่บันทึกว่าหยุดเพราะอะไร กับ `audit.jsonl` ของนาทีสุดท้าย
+> อยู่บนดิสก์ที่ต่อเข้าไปไม่ได้ **ทางแก้คือเปิดคอนเทนเนอร์ซ่อมบำรุงที่ไม่เทรด**
+> ตั้ง Custom Start Command เป็น
+>
+> ```
+> sleep 1800
+> ```
+>
+> แล้ว `railway up` (ใช้อิมเมจเดิม ไม่บิลด์ใหม่) ดึงไฟล์ให้ครบ แล้ว**ตั้งคำสั่งเดิมคืน**
+> ทันที ห้ามลืมขั้นตั้งคืน เพราะบริการจะอยู่ในสภาพที่ดูเหมือนรันปกติแต่ไม่ได้เทรดอะไรเลย
+>
+> ที่ดีกว่านั้นคือ **ดึงไฟล์ตอนบอทยังรันอยู่** อย่ารอให้มันหยุดก่อนแล้วค่อยนึกถึงไฟล์
 
 **เหตุผลที่ต้องแยก และห้ามย้ายเข้า `logs/` ทีหลังเพื่อความสะดวก:** `runs.jsonl` กับ
 `audit.jsonl` เป็นไฟล์**ต่อท้ายสะสม** ของเครื่องนั้น ๆ ไม่ใช่ภาพถ่ายของรอบเดียว
