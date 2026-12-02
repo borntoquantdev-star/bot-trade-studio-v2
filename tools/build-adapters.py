@@ -22,8 +22,33 @@ ORDER = [
     "bot-home", "bot-profile", "bot-strategy", "bot-risk", "bot-connect",
     "bot-backtest", "bot-paper", "bot-deploy", "bot-monitor",
     "bot-panic", "bot-tune", "bot-reality-check", "bot-explain", "bot-scaffold",
-    "bot-demo", "bot-check", "bot-review", "bot-submit",
+    "bot-demo", "bot-check", "bot-review", "bot-submit", "bot-host",
 ]
+
+def _refuse_unlisted_skills() -> None:
+    """หยุด build ถ้ามีสกิลใน skills/ ที่ไม่มีชื่อใน ORDER
+
+    สกิลที่ไม่มีใครใส่ชื่อไว้จะถูก build เป็นศูนย์ไฟล์แล้วส่งถึงศูนย์คน
+    และหน้าตาของการตกหล่นนั้นเหมือนกับความสำเร็จเป๊ะ ๆ build จึงปฏิเสธแทน:
+    รายชื่อที่ทิ้งสกิลได้เงียบ ๆ แย่กว่าไม่มีรายชื่อ เพราะมันถูกเชื่อถือ
+    """
+    found = {
+        name
+        for name in os.listdir(SKILLS)
+        if os.path.isfile(os.path.join(SKILLS, name, "SKILL.md"))
+    }
+    missing = sorted(found - set(ORDER))
+    if missing:
+        raise SystemExit(
+            "skills/ มีสกิลที่ไม่ได้อยู่ใน ORDER ของ tools/build-adapters.py: "
+            + ", ".join(missing)
+            + "\nใส่ชื่อลง ORDER แล้วรันใหม่ (ลำดับใน ORDER คือลำดับที่ผู้ใช้เห็น)"
+        )
+    gone = sorted(set(ORDER) - found)
+    if gone:
+        raise SystemExit("ORDER มีสกิลที่ไม่มีอยู่จริงใน skills/: " + ", ".join(gone))
+
+
 STAGE = {
     "bot-home": "0", "bot-profile": "1", "bot-strategy": "2", "bot-risk": "3",
     "bot-connect": "4", "bot-backtest": "5", "bot-paper": "6", "bot-deploy": "7",
@@ -81,6 +106,7 @@ def write(path, text):
 
 
 def main():
+    _refuse_unlisted_skills()
     if os.path.isdir(DIST):
         shutil.rmtree(DIST)
 
