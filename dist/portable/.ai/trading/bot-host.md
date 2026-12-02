@@ -27,9 +27,14 @@
 
 | # | ข้อ | ตรวจยังไง |
 |---|---|---|
-| 1 | กลยุทธ์ผ่าน `/bot:check` ด้วย**ไฟล์รุ่นที่จะขึ้น** | อ่าน `logs/check-<ชื่อ>.json` แล้วเทียบ `fingerprint` กับไฟล์กลยุทธ์ตอนนี้ ต่างกัน = ยังไม่ผ่าน ให้ไป `/bot:check` ก่อน |
-| 2 | เคยรัน testnet ในเครื่องสำเร็จอย่างน้อย 1 รอบ | มีแถวใน `logs/runs.jsonl` ที่จบปกติ |
+| 1 | กลยุทธ์ผ่าน `/bot:check` ด้วย**ไฟล์รุ่นที่จะขึ้น และตลาดที่จะขึ้น** | `tradebot --list-strategies --json --config <config ที่จะ deploy>` แล้วอ่าน `check.passed` ของกลยุทธ์นั้น · ถ้า `false` ให้อ่าน `check.why` ซึ่งบอกเองว่าเพราะอะไร แล้วไป `/bot:check` ก่อน |
+| 2 | เคยรัน testnet ในเครื่องสำเร็จอย่างน้อย 1 รอบ | `logs/runs.jsonl` มีแถวที่ `"event": "end"` และ `"halted": false` |
 | 3 | `railway` ลงแล้ว | `railway --version` ถ้าไม่มี ให้ลงด้วย `npm install -g @railway/cli` |
+
+> **กับดักของข้อ 1: ลืม `--config` แล้วจะได้คำตอบผิด** คำสั่งนี้ไม่มี `--config` จะเทียบกับตลาด
+> ค่าตั้งต้น ไม่ใช่ตลาดที่บอทจะเทรด แล้วรายงานว่าไม่ผ่านทั้งที่ผ่าน (`passed --check on
+> grvt BTC_USDT_Perp 1m, not on ... 5m`) **ใบผ่านด่านผูกกับทั้งเนื้อไฟล์และตลาด+timeframe**
+> ไม่ใช่แค่เนื้อไฟล์ ส่ง config ตัวเดียวกับที่ `railway.toml` ใช้ใน `startCommand` เสมอ
 
 ข้อ 2 ไม่ใช่พิธีกรรม **คลาวด์เป็นที่ที่แย่ที่สุดสำหรับการเจอบั๊กครั้งแรก** เพราะคุณมองไม่เห็นหน้าจอ
 แก้ไฟล์ทันทีไม่ได้ และทุกการแก้ต้องรอ build ใหม่
@@ -119,17 +124,33 @@ railway volume list --json
 
 ### 4. ใส่กุญแจ — ผู้ใช้พิมพ์เอง ค่าไปทาง stdin
 
+**หาชื่อตัวแปรก่อน ห้ามเดา และห้ามลอกจากสกิลนี้** ชื่อที่ต้องตั้งคือ**ทุกชื่อที่เขียนเป็น
+`${...}` อยู่ใน config ที่จะ deploy** เปิด `config/testnet.yaml` แล้วไล่ดูเอา
+(`config/config.example.yaml` อธิบายแต่ละตัวว่าคืออะไร) ตอนที่เขียนสกิลนี้มี 4 ตัว:
+`GRVT_API_KEY` · `GRVT_PRIVATE_KEY` · `GRVT_TRADING_ACCOUNT_ID` · `GRVT_SUB_ACCOUNT_ID`
+ส่วน `env: "testnet"` เขียนตรง ๆ อยู่ในไฟล์แล้ว **ไม่ต้องตั้งเป็นตัวแปร** และห้ามตั้งเป็น `prod`
+
 บอกเขาพิมพ์ทีละบรรทัด แล้ววางค่าเมื่อเคอร์เซอร์รอ (คีย์จะไม่ไปอยู่ในประวัติคำสั่ง
 ไม่โผล่ในรายการโปรเซส และไม่ผ่านตาผู้ช่วย AI)
 
 ```
-railway variable set GRVT_API_KEY --stdin
-railway variable set GRVT_API_SECRET --stdin
-railway variable set GRVT_TRADING_ACCOUNT_ID --stdin
+railway variable set <ชื่อตัวแปร> --stdin
 ```
 
-ชื่อตัวแปรที่ต้องใส่ให้อ่านจาก `config/testnet.yaml` กับ `.env.example` ของโปรเจคเขา
-**ห้ามเดาชื่อ** และห้ามใส่ตัวแปรของ mainnet
+ทำซ้ำทีละตัวจนครบ **ทุกชื่อที่เจอใน config ต้องถูกตั้ง ไม่มีตัวไหนเว้นได้**
+ขาดตัวเดียวบอทไม่สตาร์ท และข้อความที่จะเห็นใน `railway logs` คือ
+
+```
+the config refers to ${GRVT_SUB_ACCOUNT_ID} but that environment variable is not set
+```
+
+ในเครื่องตัวเองมันผ่านได้เพราะตัวโหลด config อ่านจาก **process env บวกไฟล์ `.env`**
+ข้าง ๆ config **บน Railway ไม่มี `.env`** เหลือแค่ตัวแปรที่ตั้งไว้ → ตัวที่เคยมาจาก `.env` เงียบ ๆ
+กลายเป็นตัวที่ทำให้บอทไม่สตาร์ท นี่คือสาเหตุที่ขั้นนี้ต้องไล่จาก `${...}` ใน config
+ไม่ใช่จากความจำว่าเคยตั้งอะไรไว้
+
+ถ้าบัญชี GRVT ของเขาไม่มี sub account ทางที่ถูกคือ **ลบบรรทัด `sub_account_id` ออกจาก config**
+(ค่าจะตกเป็น `0` เอง) ไม่ใช่ตั้งตัวแปรเป็นค่าว่าง
 
 ยืนยันว่าตั้งครบด้วย `railway variable list` — คำสั่งนี้แสดง**ชื่อ**ตัวแปร ไม่ต้องขอดูค่า
 ถ้าผลลัพธ์มีค่าโชว์มาด้วย **ห้ามพูดซ้ำ ห้ามสรุป ห้ามเขียนลงไฟล์ใด ๆ**
@@ -163,8 +184,12 @@ railway up -c
 
 ### 7. บันทึก
 
-เขียน `bot/journal/YYYY-MM-DD-host.md`: ชื่อโปรเจค Railway, แผนที่ใช้, กลยุทธ์กับ `fingerprint`
-ที่ขึ้นไป, เวลาที่เริ่ม, และ 6 ข้อข้างบนว่าผ่านอะไรไปแล้ว
+เขียน `bot/journal/YYYY-MM-DD-host.md`: ชื่อโปรเจค Railway, แผนที่ใช้, ชื่อกลยุทธ์พร้อม
+`fingerprint` กับ `market` ที่ลอกมาจาก `logs/check-<ชื่อ>.json`, เวลาที่เริ่ม,
+และ 6 ข้อข้างบนว่าผ่านอะไรไปแล้ว
+
+จด `fingerprint` ไว้เพราะมันเป็นคำตอบเดียวของคำถาม "ของที่รันอยู่บนคลาวด์ตอนนี้
+คือโค้ดรุ่นไหน" อีกสองสัปดาห์ไฟล์ในเครื่องจะไม่เหมือนเดิมแล้ว
 แล้วอัปเดต `bot/STATUS.md` ว่ากลยุทธ์ตัวนี้กำลังรันอยู่บนคลาวด์ตั้งแต่เมื่อไหร่
 
 ---
@@ -197,16 +222,25 @@ Railway จะแสดงบริการเป็น **Crashed** สีแ�
 
 การ host ไม่ได้ตัดบอทออกจากวง `/bot:review` → `/bot:submit` เพราะดึงไฟล์ของมันลงมาได้
 
+**ลงโฟลเดอร์แยกเสมอ ห้ามลงทับ `logs/`**
+
 ```
-railway volume files download /data/state.json ./logs/
-railway volume files download /data/runs.jsonl ./logs/
-railway volume files download /data/audit.jsonl ./logs/
-railway volume files download /data/trace.jsonl ./logs/
+railway volume files download /data/runs.jsonl  ./logs/railway/
+railway volume files download /data/audit.jsonl ./logs/railway/
+railway volume files download /data/state.json  ./logs/railway/
 ```
 
-ได้ครบแล้วก็ `/bot:review` ได้เหมือนรันในเครื่อง และ `/bot:submit` ทำรูปส่งงานจากรอบที่รันบนคลาวด์ได้
+**เหตุผลที่ต้องแยก และห้ามย้ายเข้า `logs/` ทีหลังเพื่อความสะดวก:** `runs.jsonl` กับ
+`audit.jsonl` เป็นไฟล์**ต่อท้ายสะสม** ของเครื่องนั้น ๆ ไม่ใช่ภาพถ่ายของรอบเดียว
+เขียนทับด้วยไฟล์จากคลาวด์ = **ลบประวัติการรันในเครื่องของเขาทั้งหมด** และ `state.json`
+ที่ทับลงไปคือความจำของบอทตัวในเครื่อง ซึ่งอาจถือ halt ที่ยังไม่ได้แก้อยู่
 
-**เตือนก่อนดาวน์โหลด `trace.jsonl`:** ไฟล์นี้โตได้ถึง 64 MB
+`/bot:review` อ่าน `logs/runs.jsonl` กับ `logs/audit.jsonl` เป็นค่าตั้งต้น ฉะนั้นเมื่อจะทบทวน
+รอบที่รันบนคลาวด์ **ให้บอกมันตรง ๆ ว่าอ่านจาก `logs/railway/` แทน** แล้วมันทำได้
+`/bot:submit` ก็ทำรูปส่งงานจากรอบนั้นได้เหมือนกัน
+
+`trace.jsonl` ไม่ได้อยู่ในรายการข้างบนเพราะโตได้ถึง 64 MB ดึงเมื่อต้องใช้ `#trip`
+หรือมุมมองโค้ดทีละบรรทัดจริง ๆ เท่านั้น
 
 ---
 
@@ -216,7 +250,7 @@ railway volume files download /data/trace.jsonl ./logs/
 
 | แบบ | ทำยังไง | บอททำอะไร | ใช้เมื่อ |
 |---|---|---|---|
-| **หยุดสุภาพ** | สร้างไฟล์เปล่าชื่อ `stop.request` แล้ว `railway volume files upload <ไฟล์นั้น> /data/stop.request` | จบ tick ที่ทำอยู่ให้เรียบร้อย เขียนสถานะลงดิสก์ แล้วออกเอง | เลิกใช้ตามปกติ · ก่อนเครดิตหมด · จะแก้กลยุทธ์ |
+| **หยุดสุภาพ** | สร้างไฟล์เปล่าชื่อ `stop.request` แล้ว `railway volume files upload --overwrite <ไฟล์นั้น> /data/stop.request` | จบ tick ที่ทำอยู่ให้เรียบร้อย เขียนสถานะลงดิสก์ แล้วออกเอง | เลิกใช้ตามปกติ · ก่อนเครดิตหมด · จะแก้กลยุทธ์ |
 | **เอา deployment ออก** | `railway down -y` | ถูกส่งสัญญาณปิด บอทรับ SIGTERM แล้วหยุดสุภาพเอง | หยุดเดี๋ยวนี้ ไม่อยากรอรอบ tick |
 | **ฉุกเฉิน** | `/bot:panic` | PAUSE หรือ FLATTEN ผ่านโบรกโดยตรง | **มีโพสิชันค้างและต้องปิดเดี๋ยวนี้** |
 
