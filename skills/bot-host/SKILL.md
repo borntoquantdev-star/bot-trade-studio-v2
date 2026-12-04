@@ -40,7 +40,10 @@ description: เลือกว่าบอทที่ผ่านด่าน�
 `/bot:home` ด้วยคำนี้ · อาการที่ชัดที่สุดคือ **เขายังไม่มีโปรเจคบอทเลย** (ไม่มี `bot/STATUS.md`
 ไม่มี `tradebot/`)
 
-**ให้ตอบ 3 แล้วไปที่ "ขั้น 0" ต่อด้วย "ขั้น 1" จบตรงนั้น** · **ข้ามตารางด่านข้างล่างทั้งตาราง**
+**ให้ตอบ 3 แล้วเดิน "ขั้น 0" → "ด่านแรกของ VPS คือพื้นที่ว่าง" → "ขั้น 1" จบตรงนั้น**
+· **ข้ามตารางด่านข้างล่างทั้งตาราง** · ด่านพื้นที่ว่างข้ามไม่ได้แม้มันไม่มีเลขขั้นกำกับ
+เพราะขั้น 1 มี `docker compose build` อยู่ และหัวข้อนั้นสั่งเองว่าถามก่อน build ทุกครั้ง
+ไม่ใช่หลังจากมันล้ม · บนเครื่องเช่าใหม่ด่านนี้ผ่านสบาย รันแล้วอ่านแล้วไปต่อ ไม่ต้องอธิบายยาว
 เหตุผลเขียนไว้ในหัวข้อนั้นแล้ว · ไม่ต้องมีโปรเจค ไม่ต้องมีกลยุทธ์ ไม่ต้องมีกุญแจ
 ไม่ต้อง `/bot:scaffold` ก่อน เพราะขั้น 1 `git clone` แม่แบบลงเครื่องเช่าเองอยู่แล้ว
 
@@ -102,7 +105,10 @@ description: เลือกว่าบอทที่ผ่านด่าน�
 
 ## เรื่องเงินและกับดักของแผนฟรี — พูดก่อนลงมือ ห้ามข้าม
 
-แสดงตารางนี้ให้ผู้ใช้เห็นก่อนเริ่มขั้นที่ 1 เสมอ
+แสดงตารางนี้ให้ผู้ใช้เห็นก่อนเริ่มขั้นที่ 1 **ของ Railway** เสมอ
+
+**ทาง VPS ไม่ต้องแสดงตารางนี้** เขาไม่ได้ใช้แผนของ Railway และทางนั้นมี "ขั้น 1"
+ของตัวเองคนละตัวกับขั้นที่ 1 ของ Railway
 
 | แผน | ค่าบริการ | เครดิตที่รวมมา | ดิสก์ถาวรสูงสุด | ใช้กับบอทนี้ได้ไหม |
 |---|---|---|---|---|
@@ -501,27 +507,56 @@ sqlite ของบอทคนอื่น, backup เก่า, cache ขอ�
 **ตอบ 1** → ทำตามนี้ · สามคำสั่ง ไม่มีไฟล์ `.env` ไม่มีกุญแจ ไม่มีอะไรให้หลุด
 
 ```
-git clone --depth 1 https://github.com/<เจ้าของ>/trade-bot-v2.git /opt/trade-bot
-cd /opt/trade-bot && mkdir -p var/data
-docker compose build && docker compose up -d bot
-docker compose logs -f bot
+git clone --depth 1 https://github.com/borntoquantdev-star/trade-bot-v2.git /opt/trade-bot
+cd /opt/trade-bot
+docker compose --profile demo build demo
+docker compose --profile demo up -d demo
+docker compose --profile demo logs -f demo
 ```
 
-**ทำไมไม่ต้องมีกุญแจ** `Dockerfile` ตั้งค่าเริ่มต้นของ image ไว้เป็น
-`tradebot --dry-run --paper-live --config config/demo.yaml` และ compose ตั้ง
-`env_file: required: false` ไว้ ฉะนั้น `up -d bot` เปล่า ๆ ได้โหมดนี้เลย ไม่ต้องแก้อะไร
+**ต้องเป็นบริการ `demo` และต้องมี `--profile demo` ทุกคำสั่ง ห้ามเปลี่ยนเป็น `bot`**
+`up -d bot` ให้ `--live` บน `config/testnet.yaml` ซึ่งต้องมีกุญแจและส่งออเดอร์จริง
+ไม่ใช่โหมดเงินปลอม
 
-**สิ่งที่เขาจะเห็น** (วัดจริงในคอนเทนเนอร์ 4 ธ.ค. 2026 โดยไม่มี `.env` เลย)
+**ทำไมไม่ต้องมีกุญแจ** บริการ `demo` ใน `docker-compose.yml` เขียน argv ไว้ตรง ๆ ว่า
+`tradebot --dry-run --paper-live --config config/demo.yaml` และ**ไม่ประกาศ `env_file`**
+ฉะนั้นแม้เครื่องนั้นจะมี `config/.env` ที่มีกุญแจจริงวางอยู่แล้ว ตัวทดลองก็ไม่ได้รับกุญแจ
+
+> **กับดักที่อยู่ในสกิลนี้เองจนถึง 0.14.1 — เขียนไว้เพื่อไม่ให้ใครเดินซ้ำ**
+> เคยเขียนว่า `docker compose up -d bot` เปล่า ๆ ได้โหมดเงินปลอม เพราะ `Dockerfile`
+> ตั้ง `CMD` เป็น `tradebot --dry-run --paper-live --config config/demo.yaml` ไว้
+> `CMD` นั้นมีจริง และอิมเมจไม่มี `ENTRYPOINT` **แต่บริการ `bot` มี `command:` ของตัวเอง
+> ซึ่ง override `CMD` ทั้งก้อน** `docker compose config` ตอบเองว่าบริการ `bot` รัน
+> `tradebot --live --config config/testnet.yaml ...` · ความต่างนี้มองไม่เห็นจากไฟล์ใด
+> ไฟล์เดียว ต้องอ่าน `Dockerfile` คู่กับ `docker-compose.yml`
+>
+> บทเรียนที่แพงกว่าตัวบั๊ก: **จะอ้างว่าคำสั่งไหนให้โหมดไหน ต้องรันคำสั่งนั้นแล้วอ่าน
+> argv จากคอนเทนเนอร์** (`docker inspect --format '{{json .Config.Cmd}}'`) ไม่ใช่รัน
+> อิมเมจตรง ๆ ด้วย `docker run` แล้วอนุมานว่า compose ก็คงรันแบบเดียวกัน — สองทางนั้น
+> คนละ argv
+
+**ถ้าสั่งแล้วขึ้นว่า `no such service: demo`** clone ของเขาเก่ากว่าวันที่เพิ่มบริการนี้
+ให้ `git pull` แล้วยืนยันด้วย `docker compose --profile demo config --services`
+ว่ามีชื่อ `demo` อยู่
+
+**สิ่งที่เขาจะเห็น** (วัดจริง 4 ธ.ค. 2026 ในโฟลเดอร์ที่**มี** `config/.env` กุญแจจริงวางอยู่)
 
 ```
+account         Secret(empty)
 broker: paper (offline)
-paper broker ready: equity 10000, BTC_USDT_Perp
-paper trading on the live grvt mark price (51085.488926225)
-warmed up with 60 1m candles
+paper broker ready: equity 10000, BTC_USDT_Perp (tick 0.1, lot 0.001, min 500)
+paper trading on the live grvt mark price (50663.039836357)
+warmed up with 60 1m candles, 2026-12-04T16:19+00:00 to 2026-12-04T17:18+00:00
 PingPongStrategy ready
 WARNING | PingPongStrategy trades often so you can watch the machine run. The move
           it trades is smaller than the fees, so it loses money by design.
+APPROVED sell 0.197 BTC_USDT_Perp @ limit 50632.3 (stop 50885.635957583892, risking 49.9426)
+[PAPER] filled sell 0.197 BTC_USDT_Perp @ 50632.3
+[PAPER] closed BTC_USDT_Perp at 50669.000030439, realised -7.229905996483 (equity now 9992.770094003517)
 ```
+
+ตัวแปร `GRVT_` ในคอนเทนเนอร์นั้นนับได้ **0 ตัว** และหัวข้อ `account` ขึ้นว่า `Secret(empty)`
+สองบรรทัดนี้คือสิ่งที่ยืนยันว่ามันไม่ได้แตะกุญแจของใคร ไม่ใช่คำสัญญา
 
 **บอกเขาให้ชัดสามข้อ ห้ามข้าม**
 
@@ -589,7 +624,10 @@ cookie ที่หมดอายุแล้วยังสด แล้วเ
 ### ลงมือ: clone, build, up — วัดจริงบน Hostinger KVM 2 เมื่อ 3 ธ.ค. 2026
 
 ```
-git clone --depth 1 https://github.com/<เจ้าของ>/trade-bot-v2.git /opt/trade-bot
+# repo ของเขาเองที่ /bot:scaffold สร้างไว้ — อ่าน URL จริงจาก `git remote -v`
+# ในโปรเจคในเครื่องเขา ห้ามเดา · ถ้าเขาไม่เคย scaffold ให้ใช้แม่แบบ
+# https://github.com/borntoquantdev-star/trade-bot-v2.git แทน
+git clone --depth 1 <URL repo ของเขา> /opt/trade-bot
 cd /opt/trade-bot && mkdir -p var/data
 docker compose config --quiet          # ไม่มี output = ไฟล์ใช้ได้
 docker compose build                   # ขั้นนี้ยังไม่ต้องมีกุญแจ
