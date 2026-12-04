@@ -518,7 +518,7 @@ docker compose logs -f
 |---|---|
 | `docker compose build` | **95 วินาที** (รวมด่าน `--check` ที่รันอยู่ในนั้น) |
 | อิมเมจที่ออกมา | **300 MB** |
-| ดิสก์ที่ build กินไปจริง | **0.3 GB** (เหลือว่าง 4.1 → 3.8 GB) |
+| ดิสก์ที่ build กินไปจริง | **0.3 GB** (บนเครื่องที่มีงานอื่นอยู่ เหลือว่าง 4.1 → 3.8 GB · เครื่องเปล่าเพิ่งเช่าไม่รู้สึก) |
 | ที่บอทเขียนลง `var/data` ในนาทีแรก | 92 KB (เพดานของมัน ~192 MB) |
 
 **`docker compose build` ต้องไม่ต้องใช้กุญแจ และนี่คือเหตุผลที่ compose ใช้ `env_file`
@@ -634,7 +634,7 @@ done
 ```
 
 **โดเมนไม่ต้องซื้อ** Hostinger ให้ `*.srv<เลขเครื่อง>.hstgr.cloud` มาแล้วและ wildcard
-ชี้มาที่เครื่องเอง (เช็กด้วย `dig +short A bot-dash.srv1427881.hstgr.cloud`) ·
+ชี้มาที่เครื่องเอง (เช็กด้วย `dig +short A bot-dash.srv<เลข>.hstgr.cloud`) ·
 label ที่ใช้ได้จริงกับ traefik ของ Hostinger (host network, `exposedbydefault=false`)
 
 ```
